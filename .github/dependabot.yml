@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/api"]
+    schedule:
+      interval: weekly
+    groups:
+      dependances-dev: # une seule PR pour toutes les mises à jour d'outils
+        dependency-type: development
+
+  - package-ecosystem: docker
+    directories: ["/api"]
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly

@@ -22,3 +22,24 @@
 
 - Test Files 1 passed (1)
 - Tests 4 passed (4)
+
+## 3.1 Le Dockerfile
+
+| N°  | Défaut trouvé                                                       | Famille          | Correction                                          |
+| --- | ------------------------------------------------------------------- | ---------------- | --------------------------------------------------- |
+| 1   | Mot de passe de la base écrit dans l'image (`ENV DB_PASSWORD`)      | sécurité         | Ligne supprimée et mot de passe fourni au lancement |
+| 2   | Conteneur lancé en `root`                                           | sécurité         | `USER node`                                         |
+| 3   | Tout le dossier est copié (`COPY . .`)                              | sécurité         | seul `src/` est copié                               |
+| 4   | `node:latest` : la version de Node peut changer                     | reproductibilité | `node:26-alpine` : version fixe                     |
+| 5   | `npm install` peut installer d'autres versions                      | reproductibilité | `npm ci`                                            |
+| 6   | Code récupéré et copié avant l'installation                         | performance      | `package*.json` copiés en premier                   |
+| 7   | image Node complète avec ses fichiers de dépendances : image lourde | performance      | Image `alpine` et `--omit=dev`                      |
+| 8   | `CMD npm start` - > l'API ne s'arrête pas proprement                | exploitation     | `CMD ["node", "src/server.js"]`                     |
+
+## 3.2 Le fichier .env
+
+Problème : le fichier `.env` contient les mots de passe de la base et était suivi par Git dans le dépôt public. Le mot de passe était aussi écrit dans le README.
+
+Correction : `.env` retiré du suivi (`git rm --cached`), ajouté au `.gitignore`, remplacé par `.env.example`. Mot de passe retiré du README.
+
+Pourquoi ça ne suffit pas : le fichier reste toujours lisible dans l'historique Git. Il faut le changer le mot de passe et ne le réutiliser dans aucun environnement.

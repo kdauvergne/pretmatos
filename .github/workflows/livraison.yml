@@ -1,0 +1,73 @@
+name: Livraison
+
+# Se déclenche quand on pousse un tag de version : v1.0.0, v1.2.3...
+on:
+  push:
+    branches: [main] # chaque fusion sur main : image + déploiement en staging
+    tags: ["v*.*.*"] # chaque tag de version : image + déploiement en production
+
+  workflow_dispatch: # bouton "Run workflow" : redéployer une version en production
+    inputs:
+      version:
+        description: "Version à déployer en production, par exemple 1.1.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Calculer les tags à partir du tag Git
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ghcr.io/kdauvergne/pretmatos-api
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=main,enable={{is_default_branch}},priority=50
+
+      - name: Construire l'image (sans la publier)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true # l'image reste sur le runner, pour le scan
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: APP_VERSION=${{ steps.meta.outputs.version }}
+
+      - name: Scanner les vulnérabilités
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/kdauvergne/pretmatos-api:${{ steps.meta.outputs.version }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true # pas de blocage sur une faille sans correctif
+          exit-code: 1 # une faille trouvée = job rouge = rien n'est publié
+
+      - name: Se connecter à GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publier l'image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true # le build est déjà en cache : étape rapide
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: APP_VERSION=${{ steps.meta.outputs.version }}
