@@ -1,0 +1,53 @@
+# Déploiement sur la VM. Variables attendues : REPO, IMAGE_TAG, HOST_PORT, DB_PASSWORD
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: pretmatos
+      MYSQL_USER: pretmatos
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      - pretmatos-data:/var/lib/mysql
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'mysqladmin ping -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD"',
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    image: ghcr.io/${REPO:?REPO manquant}-api:${IMAGE_TAG:?IMAGE_TAG manquant}
+    platform: linux/amd64
+
+    # les variables DB_* pour joindre la base
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: pretmatos
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      DB_NAME: pretmatos
+
+    # publier le port 3000 de l'API sur le port HOST_PORT de la VM
+    ports:
+      - "${HOST_PORT:?HOST_PORT manquant}:3000"
+    depends_on:
+      db:
+        condition: service_healthy # ne démarrer qu'une fois la base saine
+
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  pretmatos-data:
