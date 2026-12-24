@@ -43,3 +43,9 @@ Problème : le fichier `.env` contient les mots de passe de la base et était su
 Correction : `.env` retiré du suivi (`git rm --cached`), ajouté au `.gitignore`, remplacé par `.env.example`. Mot de passe retiré du README.
 
 Pourquoi ça ne suffit pas : le fichier reste toujours lisible dans l'historique Git. Il faut le changer le mot de passe et ne le réutiliser dans aucun environnement.
+
+## 4.5 Retour arrière
+
+- Clic sur « Run workflow » (version 1.0.0) : 14:26:42
+- Production de nouveau en 1.0.0 : 14:27:18
+- Durée : 36 secondes
