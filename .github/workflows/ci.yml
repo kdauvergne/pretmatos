@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main] # à chaque push sur main
+  pull_request: # et à chaque pull request
+
+permissions:
+  contents: read # des droits minimaux pour le jeton du workflow
+
+jobs:
+  qualite:
+    name: Lint et tests unitaires
+    runs-on: ubuntu-latest
+
+    # les étapes, exécutées dans le dossier api/
+
+    defaults:
+      run:
+        working-directory: api # les commandes "run" s'exécutent dans api/
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests et couverture
+        run: npm run coverage
+
+      - name: Publier le rapport de couverture
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: couverture-api
+          path: api/coverage/
+          retention-days: 7
+
+  integration:
+    name: Tests d'intégration (MySQL)
+    needs: qualite
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: api # les commandes "run" s'exécutent dans api/
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+          MYSQL_DATABASE: app_test
+
+        ports:
+          - 3306:3306
+
+          # un healthcheck (options: --health-cmd ...) avec mysqladmin ping,
+        # pour que les étapes attendent que la base soit prête
+
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    # les variables DB_* attendues par les tests
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ci-root
+      DB_NAME: app_test
+
+    # les étapes, dont l'initialisation de la base (voir la fiche pratique)
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Initialiser la base
+        run: mysql -h 127.0.0.1 -P 3306 -u root -p"$DB_PASSWORD" app_test < ../db/schema.sql
+
+      - name: Lancer les tests d'intégration
+        run: npm run test:integration
