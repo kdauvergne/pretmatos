@@ -72,3 +72,82 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: APP_VERSION=${{ steps.meta.outputs.version }}
+
+  staging:
+    name: Déployer en staging
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: self-hosted
+    environment: staging
+    concurrency: staging
+
+    steps:
+      # récupérer le code (le fichier Compose et le schéma en ont besoin)
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      # déployer sous le projet pretmatos-staging, sur le port 8090, l'image sha-<7 caractères> de ce commit, avec le secret DB_PASSWORD de l'environnement
+      - name: Déployer la nouvelle image
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          HOST_PORT: 8090
+        run: |
+          export REPO="${GITHUB_REPOSITORY,,}"
+          export IMAGE_TAG="sha-${GITHUB_SHA::7}"
+          docker compose -p pretmatos-staging -f docker-compose.deploy.yml pull
+          docker compose -p pretmatos-staging -f docker-compose.deploy.yml up -d --wait
+
+      # vérifier que /api/health annonce bien cette version
+      - name: Vérifier que la bonne version répond
+        run: |
+          curl -fsS http://localhost:8090/api/health
+          curl -fsS http://localhost:8090/api/health | grep -q "sha-${GITHUB_SHA::7}"
+
+      # même en cas d'échec, supprimer les images de plus de 72 heures
+      - name: Supprimer les images de plus de 72 heures
+        if: always()
+        run: docker image prune -af --filter "until=72h"
+
+  production:
+    name: Déployer en production
+    needs: image
+    if: >-
+      ${{ !failure() && !cancelled() &&
+      (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
+    runs-on: self-hosted
+    environment: production
+    concurrency: production
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Version à déployer
+        env:
+          VERSION_DEMANDEE: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="$VERSION_DEMANDEE"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Déployer la version
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          HOST_PORT: 8091
+        run: |
+          export REPO="${GITHUB_REPOSITORY,,}"
+          export IMAGE_TAG="$VERSION"
+          docker compose -p pretmatos-prod -f docker-compose.deploy.yml pull
+          docker compose -p pretmatos-prod -f docker-compose.deploy.yml up -d --wait
+
+      - name: Vérifier que la bonne version répond
+        run: |
+          curl -fsS http://localhost:8091/api/health
+          curl -fsS http://localhost:8091/api/health | grep -q "\"version\":\"${VERSION}\""
+
+      - name: Supprimer les images de plus de 72 heures
+        if: always()
+        run: docker image prune -af --filter "until=72h"
