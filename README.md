@@ -5,6 +5,14 @@ câbles, casques. Node.js 22, Express 5, MySQL 8.4.
 
 ## Lancer l'application
 
+Créer le fichier `.env`, puis y remplir les mots de passe :
+
+```bash
+cp .env.example .env
+```
+
+Lancer la stack :
+
 ```bash
 docker compose up -d --build
 curl http://localhost:3000/api/health
@@ -37,12 +45,12 @@ Avec la base de `docker compose` (port 3307 sur le poste) :
 
 ```bash
 # Git Bash ou Linux
-DB_PORT=3307 DB_USER=pretmatos DB_PASSWORD=Pr3tM@tos-dev DB_NAME=pretmatos npm run test:integration
+DB_PORT=3307 DB_USER=pretmatos DB_PASSWORD="<mot de passe du .env>" DB_NAME=pretmatos npm run test:integration
 ```
 
 ```powershell
 # PowerShell
-$env:DB_PORT="3307"; $env:DB_USER="pretmatos"; $env:DB_PASSWORD="Pr3tM@tos-dev"; $env:DB_NAME="pretmatos"
+$env:DB_PORT="3307"; $env:DB_USER="pretmatos"; $env:DB_PASSWORD="<mot de passe du .env>"; $env:DB_NAME="pretmatos"
 npm run test:integration
 ```
 
