@@ -18,6 +18,7 @@ permissions:
 jobs:
   image:
     name: Image
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     permissions:
@@ -42,7 +43,7 @@ jobs:
       - name: Construire l'image (sans la publier)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
+          context: ./api
           load: true # l'image reste sur le runner, pour le scan
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -66,7 +67,7 @@ jobs:
       - name: Publier l'image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
+          context: ./api
           push: true # le build est déjà en cache : étape rapide
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
